@@ -194,9 +194,9 @@ CRC-32 -t ""ABC"" -f -d
 
                 if (i == 0 && !(sw == "--text" || sw == "-t" || sw == "--forward" || sw == "-f" || sw == "--decimal" || sw == "-d")) {
                     // assuming file mode
-                    sw = args[i]; // retain original file name
-                    string baseDir = AppContext.BaseDirectory;
-                    string filePath = Path.Combine(baseDir, sw);
+                    // use the original (not lowercased) argument; relative paths
+                    // resolve against the user's current working directory
+                    string filePath = args[i];
 
                     if (File.Exists(filePath)) {
                         // file exists, proceed
