@@ -165,7 +165,7 @@ CRC-32 -t ""ABC"" -f -d
                 return 1;
             }
 
-            output.WriteLine(inputs["view"] == "hex" ? "0x" + crc.ToString("X") : crc.ToString());
+            output.WriteLine(inputs["view"] == "hex" ? "0x" + crc.ToString("X8") : crc.ToString());
             return 0;
         }
 
@@ -182,28 +182,7 @@ CRC-32 -t ""ABC"" -f -d
             while (i < args.Length) {
                 string sw = args[i].ToLower();
 
-                if (i == 0 && !(sw == "--text" || sw == "-t" || sw == "--forward" || sw == "-f" || sw == "--decimal" || sw == "-d")) {
-                    // assuming file mode
-                    // use the original (not lowercased) argument; relative paths
-                    // resolve against the user's current working directory
-                    string filePath = args[i];
-
-                    if (File.Exists(filePath)) {
-                        // file exists, proceed
-                        inputs.Add("input", filePath);
-                        i += 1;
-                    } else {
-                        // couldn't find file, fail early
-                        if (Directory.Exists(filePath)) {
-                            return $"'{filePath}' is a directory, not a file.";
-                        }
-                        if (filePath.StartsWith('-')) {
-                            return $"Unrecognized switch '{filePath}'.";
-                        }
-                        return $"File '{filePath}' was not found.";
-                    }
-
-                } else if (sw == "--text" || sw == "-t") {
+                if (sw == "--text" || sw == "-t") {
                     // string mode specified
                     if (inputs.ContainsKey("input")) {
                         // error: input already set
@@ -239,8 +218,29 @@ CRC-32 -t ""ABC"" -f -d
                     i += 1;
 
                 } else {
-                    // error: no flag match
-                    return $"Unrecognized argument '{args[i]}'.";
+                    // not a switch, so assume file mode
+                    // use the original (not lowercased) argument; relative paths
+                    // resolve against the user's current working directory
+                    string filePath = args[i];
+                    bool fileExists = File.Exists(filePath);
+
+                    if (!fileExists && filePath.StartsWith('-')) {
+                        return $"Unrecognized switch '{filePath}'.";
+                    }
+                    if (inputs.ContainsKey("input")) {
+                        // error: input already set
+                        return "Only one input can be given.";
+                    }
+                    if (!fileExists) {
+                        // couldn't find file, fail early
+                        if (Directory.Exists(filePath)) {
+                            return $"'{filePath}' is a directory, not a file.";
+                        }
+                        return $"File '{filePath}' was not found.";
+                    }
+
+                    inputs.Add("input", filePath);
+                    i += 1;
                 }
             }
 

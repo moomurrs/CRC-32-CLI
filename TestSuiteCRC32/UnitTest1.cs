@@ -54,7 +54,16 @@ namespace TestSuiteCRC32 {
 
         [Fact]
         public void EmptyText() {
+            AssertChecksum("0x00000000", "-t", "");
             AssertChecksum("0", "-t", "", "-d");
+        }
+
+        // hex output is always eight digits
+        [Theory]
+        [InlineData("0x0A6216D9", "-t", "33")]
+        [InlineData("174200537", "-t", "33", "-d")]
+        public void LeadingZerosAreKept(string expected, params string[] args) {
+            AssertChecksum(expected, args);
         }
 
         [Fact]
@@ -69,6 +78,12 @@ namespace TestSuiteCRC32 {
             // forward divisor
             AssertChecksum("0x2954987B", MusicFile, "-f");
             AssertChecksum("693409915", MusicFile, "-d", "-f");
+
+            // switches before or around the file name
+            AssertChecksum("0x2954987B", "-f", MusicFile);
+            AssertChecksum("2612389954", "-d", MusicFile);
+            AssertChecksum("693409915", "-d", "-f", MusicFile);
+            AssertChecksum("693409915", "--forward", MusicFile, "--decimal");
         }
 
         [Fact]
@@ -125,14 +140,17 @@ namespace TestSuiteCRC32 {
 
         [Theory]
         [InlineData("must be followed by a string", "-t")]
-        [InlineData("Unrecognized argument '-a'", "-t", "ABC", "-a")]
+        [InlineData("Unrecognized switch '-a'", "-t", "ABC", "-a")]
         [InlineData("File 'a' was not found", "a", "-t", "ABC")]
-        [InlineData("Unrecognized argument 'ABC'", "-t", "-f", "ABC")]
+        [InlineData("Only one input", "-t", "-f", "ABC")]
         [InlineData("Unrecognized switch '--bogus'", "--bogus")]
         [InlineData("Only one input", "-t", "ABC", "-t", "XYZ")]
         [InlineData("given more than once", "-t", "ABC", "-f", "-f")]
         [InlineData("given more than once", "-t", "ABC", "-d", "--decimal")]
         [InlineData("No input was given", "-f")]
+        [InlineData("File 'dummy.wav' was not found", "-f", "dummy.wav")]
+        [InlineData("Only one input", MusicFile, MusicFile)]
+        [InlineData("Only one input", "-t", "ABC", MusicFile)]
         public void InvalidArguments(string expectedMessage, params string[] args) {
             AssertFailure(expectedMessage, args);
         }
