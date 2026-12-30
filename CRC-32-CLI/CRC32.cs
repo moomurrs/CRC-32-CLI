@@ -118,18 +118,18 @@ Switches
 
 --decimal or -d
     Output the checksum in decimal format. 
-    Default is hexidecimal if this switch is not specified.
+    Default is hexadecimal if this switch is not specified.
 
 
 Example 1
 CRC-32 -t ""ABC""
     Compute the checksum on string ""ABC"" using the default reverse divisor. 
-    Show the checksum in default hexidecimal.
+    Show the checksum in default hexadecimal.
 
 Example 2
 CRC-32 file.mp3 -f
     Compute the checksum on file ""file.mp3"" using the forward divisor.
-    Show the checksum in default hexidecimal.
+    Show the checksum in default hexadecimal.
 
 Example 3
 CRC-32 -t ""ABC"" -f -d

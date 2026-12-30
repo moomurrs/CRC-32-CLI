@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CRC-32-CLI/CRC-32-CLI.csproj" />
+  <Project Path="TestSuiteCRC32/TestSuiteCRC32.csproj" />
+</Solution>
