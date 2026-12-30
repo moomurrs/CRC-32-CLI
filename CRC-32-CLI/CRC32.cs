@@ -48,30 +48,24 @@ namespace CRC_32_CLI {
         private static uint CRC32File(string fileName, uint divisor, bool isReverse) {
             uint crc = 0xFFFFFFFF;
 
-            try {
-                // Use 'using' statement to ensure the FileStream is correctly disposed
-                using (FileStream fileStream = new FileStream(fileName, FileMode.Open, FileAccess.Read)) {
-                    int byteData;
-                    uint[] crcTable = new uint[256];
+            // Use 'using' statement to ensure the FileStream is correctly disposed
+            using (FileStream fileStream = new FileStream(fileName, FileMode.Open, FileAccess.Read)) {
+                int byteData;
+                uint[] crcTable = new uint[256];
 
-                    // precompute crc table
-                    for (uint i = 0; i < 256; i++) {
-                        crcTable[i] = CRC32.CRCByte(i, divisor, isReverse);
-                    }
-
-                    // read a byte
-                    // the returned value is not -1 (end of file)
-                    while ((byteData = fileStream.ReadByte()) != -1) {
-
-                        byte b = (byte)byteData;
-
-                        crc = nextCRC(b, crc, divisor, isReverse, crcTable);
-                    }
+                // precompute crc table
+                for (uint i = 0; i < 256; i++) {
+                    crcTable[i] = CRC32.CRCByte(i, divisor, isReverse);
                 }
-            } catch (FileNotFoundException) {
-                Console.WriteLine($"Error: The file '{fileName}' was not found.");
-            } catch (Exception ex) {
-                Console.WriteLine($"An error occurred: {ex.Message}");
+
+                // read a byte
+                // the returned value is not -1 (end of file)
+                while ((byteData = fileStream.ReadByte()) != -1) {
+
+                    byte b = (byte)byteData;
+
+                    crc = nextCRC(b, crc, divisor, isReverse, crcTable);
+                }
             }
 
             // final mask
@@ -103,7 +97,7 @@ namespace CRC_32_CLI {
             return crc;
         }
 
-        public static void ShowHelp() {
+        public static void ShowHelp(TextWriter output) {
             const string usage = @"NAME
 CRC-32 CLI - Compute CRC-32 checksum
 
@@ -141,47 +135,43 @@ Example 3
 CRC-32 -t ""ABC"" -f -d
     Compute the checksum on string ""ABC"" using the forward divisor. 
     Show the checksum in decimal.";
-            Console.WriteLine(usage);
+            output.WriteLine(usage);
         }
 
-        public static string Run(string[] args, bool print = true) {
+        // process the arguments and return the exit code: 0 on success, 1 on failure.
+        // the checksum (or help) goes to output, error messages go to error
+        public static int Run(string[] args, TextWriter output, TextWriter error) {
             // reset to blank state
             CRC32.inputs = new Dictionary<string, string>();
             isText = false;
 
             if (args.Length == 0 || (args.Length == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == ""))) {
-
-                if (print) {
-                    CRC32.ShowHelp();
-                }
-
-                return "";
-
-            } else {
-                string crcString = "";
-                if (CRC32.ParseInput(args)) {
-                    uint crc = CRC32.Calculate();
-
-
-                    if (inputs["view"] == "hex") {
-                        crcString = "0x" + crc.ToString("X");
-                    } else {
-                        crcString = crc.ToString();
-                    }
-
-                    return crcString;
-                }
-
-                if (print) {
-                    Console.WriteLine(crcString);
-                }
-
-                return crcString;
+                CRC32.ShowHelp(output);
+                return 0;
             }
+
+            string? parseError = CRC32.ParseInput(args);
+            if (parseError != null) {
+                error.WriteLine($"Error: {parseError}");
+                error.WriteLine("Run 'CRC-32 --help' for usage.");
+                return 1;
+            }
+
+            uint crc;
+            try {
+                crc = CRC32.Calculate();
+            } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+                error.WriteLine($"Error: Could not read file '{inputs["input"]}': {ex.Message}");
+                return 1;
+            }
+
+            output.WriteLine(inputs["view"] == "hex" ? "0x" + crc.ToString("X") : crc.ToString());
+            return 0;
         }
 
-        // parse cli switches and store into member dictionary, return parse status
-        private static bool ParseInput(string[] args) {
+        // parse cli switches and store into member dictionary,
+        // return null on success or a message describing the problem
+        private static string? ParseInput(string[] args) {
 
             // input: text or file name
             // direction: "forward" or "reverse"
@@ -204,18 +194,24 @@ CRC-32 -t ""ABC"" -f -d
                         i += 1;
                     } else {
                         // couldn't find file, fail early
-                        return false;
+                        if (Directory.Exists(filePath)) {
+                            return $"'{filePath}' is a directory, not a file.";
+                        }
+                        if (filePath.StartsWith('-')) {
+                            return $"Unrecognized switch '{filePath}'.";
+                        }
+                        return $"File '{filePath}' was not found.";
                     }
 
                 } else if (sw == "--text" || sw == "-t") {
                     // string mode specified
                     if (inputs.ContainsKey("input")) {
                         // error: input already set
-                        return false;
+                        return "Only one input can be given.";
                     }
                     if (i + 1 >= args.Length) {
                         // 2nd parameter missing
-                        return false;
+                        return $"'{args[i]}' must be followed by a string.";
                     }
                     string value = args[i + 1];
                     inputs.Add("input", value);
@@ -226,7 +222,7 @@ CRC-32 -t ""ABC"" -f -d
                     // forward divisor specified
                     if (inputs.ContainsKey("direction")) {
                         // error: input already set
-                        return false;
+                        return $"'{args[i]}' was given more than once.";
                     }
 
                     inputs.Add("direction", "forward");
@@ -236,7 +232,7 @@ CRC-32 -t ""ABC"" -f -d
                     // view decimal specified
                     if (inputs.ContainsKey("view")) {
                         // error: view already set
-                        return false;
+                        return $"'{args[i]}' was given more than once.";
                     }
 
                     inputs.Add("view", "decimal");
@@ -244,13 +240,13 @@ CRC-32 -t ""ABC"" -f -d
 
                 } else {
                     // error: no flag match
-                    return false;
+                    return $"Unrecognized argument '{args[i]}'.";
                 }
             }
 
             if (!(inputs.ContainsKey("input"))) {
                 // error: input direction not specified
-                return false;
+                return "No input was given.";
             }
 
 
@@ -265,7 +261,7 @@ CRC-32 -t ""ABC"" -f -d
             }
 
             // parse successful
-            return true;
+            return null;
         }
 
         // calculate and return CRC-32 based on internal dictionary
