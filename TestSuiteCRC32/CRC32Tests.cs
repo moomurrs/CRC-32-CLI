@@ -1,7 +1,7 @@
 using CRC_32_CLI;
 
 namespace TestSuiteCRC32 {
-    public class UnitTest1 {
+    public class CRC32Tests {
         private const string MusicFile = "46_Olympus.wav";
 
         // run the CLI and capture its exit code, standard output and standard error
@@ -28,7 +28,7 @@ namespace TestSuiteCRC32 {
         }
 
         [Fact]
-        public void TextTest() {
+        public void LongTextMatchesKnownChecksums() {
             string lorem = @"Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nullam vitae ex sed nulla luctus suscipit quis quis nisl. Mauris sit amet tellus eu eros hendrerit interdum. Fusce sagittis vitae dui sed vestibulum. Curabitur volutpat convallis nisl, vitae pellentesque dolor interdum ut. Vestibulum et lectus vel leo accumsan fermentum. Donec purus lorem, laoreet a scelerisque sit amet, semper ut mi. Donec blandit urna eget magna dictum, eget rhoncus justo tincidunt. In et sapien et augue tincidunt lacinia. Nam ut ultrices sem. Vestibulum mauris eros, semper vitae felis et, euismod ullamcorper tortor. Morbi ut bibendum neque. Duis sem tellus, tempor ut nisl ac, varius luctus mi. Duis sit amet erat ullamcorper justo elementum venenatis. Integer efficitur nisl vel congue rhoncus. Aliquam ut justo sed orci vulputate aliquet. Maecenas id suscipit erat. Nulla eu metus vestibulum lectus accumsan malesuada. Aenean et tincidunt mauris. Suspendisse egestas molestie urna a condimentum. Mauris laoreet fringilla finibus. Ut eu nulla iaculis, egestas dui in, mollis augue. Orci varius natoque penatibus et magnis dis parturient montes, nascetur ridiculus mus. Aliquam dui nunc, sagittis vel lacus quis, pulvinar porttitor enim. Mauris eget risus ut velit ullamcorper ultricies. Aenean id massa gravida, dictum quam et, sollicitudin neque. Mauris ut semper ex. Maecenas at ullamcorper neque. Donec lacinia nulla ut est luctus, ut congue massa rhoncus. Vivamus varius est et efficitur vehicula. Nunc congue mauris in sapien vestibulum, non semper est fringilla. Donec interdum magna vel semper finibus. Fusce dictum felis eros, vitae vehicula purus finibus porta. Etiam ipsum lectus, tincidunt a cursus eu, fringilla sit amet ipsum. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Fusce et pharetra risus. Ut tincidunt id mauris non condimentum. Mauris ultricies ante sed nisl molestie consectetur sit amet at lectus. Vestibulum cursus posuere feugiat. Suspendisse faucibus ex sed diam tristique rutrum nec et dui. Donec quis eros tristique, auctor mi sit amet, gravida eros. Cras eu condimentum nunc. Proin quis sem id felis semper imperdiet eget accumsan tellus. Praesent ut semper quam. Cras mattis ac elit sed euismod. Aenean pellentesque elit et dolor fermentum sollicitudin. Aenean hendrerit nibh augue, ac finibus sem dictum eu. Aliquam dui felis, varius et dictum sit amet, eleifend nec tellus. Donec vehicula tempor mi, mollis venenatis erat ullamcorper sed. Nulla iaculis metus ut blandit eleifend. Mauris iaculis sapien ac imperdiet viverra. Interdum et malesuada fames ac ante ipsum primis in faucibus. Donec placerat feugiat dolor quis aliquam. Ut molestie cursus velit, et cursus eros imperdiet a. Integer congue massa vitae dolor pharetra semper. Interdum et malesuada fames ac ante ipsum primis in faucibus. Pellentesque vulputate consectetur ante et cursus. Nullam lorem diam, placerat non lectus sit amet, rutrum auctor eros. Morbi congue diam ac convallis hendrerit. Curabitur at lectus tellus. Vestibulum at cursus nunc, sit amet congue ligula. Cras egestas finibus est in convallis. Vestibulum sit amet lacinia leo. Pellentesque vel vulputate nisi, a commodo ex. In posuere euismod erat, eget posuere purus malesuada eget. Pellentesque id odio sed orci pulvinar facilisis.";
 
             // 0x154CC658 - reverse divisor
@@ -48,12 +48,12 @@ namespace TestSuiteCRC32 {
         [InlineData("0xCBF43926", "--text", "123456789")]
         [InlineData("4236843288", "--TEXT", "123456789", "--forward", "--decimal")]
         [InlineData("4236843288", "-d", "-f", "-t", "123456789")]
-        public void TextCheckValues(string expected, params string[] args) {
+        public void TextMatchesStandardCheckValues(string expected, params string[] args) {
             AssertChecksum(expected, args);
         }
 
         [Fact]
-        public void EmptyText() {
+        public void EmptyTextGivesZero() {
             AssertChecksum("0x00000000", "-t", "");
             AssertChecksum("0", "-t", "", "-d");
         }
@@ -62,12 +62,12 @@ namespace TestSuiteCRC32 {
         [Theory]
         [InlineData("0x0A6216D9", "-t", "33")]
         [InlineData("174200537", "-t", "33", "-d")]
-        public void LeadingZerosAreKept(string expected, params string[] args) {
+        public void HexOutputKeepsLeadingZeros(string expected, params string[] args) {
             AssertChecksum(expected, args);
         }
 
         [Fact]
-        public void FileTest() {
+        public void FileChecksumsMatchForEverySwitchOrder() {
             // check music file exists as prereq
             Assert.True(File.Exists(MusicFile));
 
@@ -87,7 +87,7 @@ namespace TestSuiteCRC32 {
         }
 
         [Fact]
-        public void EmptyFile() {
+        public void EmptyFileGivesZero() {
             string path = Path.GetTempFileName();
             try {
                 AssertChecksum("0", path, "-d");
@@ -98,7 +98,7 @@ namespace TestSuiteCRC32 {
 
         // a relative file name must resolve against the current directory, not the program's folder
         [Fact]
-        public void FileInCurrentDirectory() {
+        public void RelativePathResolvesAgainstCurrentDirectory() {
             string originalDirectory = Directory.GetCurrentDirectory();
             DirectoryInfo tempDirectory = Directory.CreateTempSubdirectory();
             try {
@@ -117,17 +117,17 @@ namespace TestSuiteCRC32 {
         [InlineData("dummy.wav", "-d")]
         [InlineData("dummy.wav", "-f")]
         [InlineData("dummy.wav", "-d", "-f")]
-        public void MissingFile(params string[] args) {
+        public void MissingFileReportsError(params string[] args) {
             AssertFailure("File 'dummy.wav' was not found.", args);
         }
 
         [Fact]
-        public void DirectoryInsteadOfFile() {
+        public void DirectoryPathReportsError() {
             AssertFailure("is a directory", Path.GetTempPath());
         }
 
         [Fact]
-        public void LockedFile() {
+        public void LockedFileReportsError() {
             string path = Path.GetTempFileName();
             try {
                 using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None)) {
@@ -151,7 +151,7 @@ namespace TestSuiteCRC32 {
         [InlineData("File 'dummy.wav' was not found", "-f", "dummy.wav")]
         [InlineData("Only one input", MusicFile, MusicFile)]
         [InlineData("Only one input", "-t", "ABC", MusicFile)]
-        public void InvalidArguments(string expectedMessage, params string[] args) {
+        public void InvalidArgumentsReportError(string expectedMessage, params string[] args) {
             AssertFailure(expectedMessage, args);
         }
 
