@@ -39,9 +39,6 @@ $ dotnet run --project CRC-32-CLI -c Release -- --text "123456789" --forward
 $ dotnet run --project CRC-32-CLI -c Release -- --text "123456789" --decimal
 3421780262
 
-$ dotnet run --project CRC-32-CLI -c Release -- TestSuiteCRC32/46_Olympus.wav
-0x9BB5E842
-
 $ dotnet run --project CRC-32-CLI -c Release -- missing.bin
 Error: File 'missing.bin' was not found.
 Run 'CRC-32 --help' for usage.
@@ -100,4 +97,3 @@ Show the checksum in decimal.
 - https://fuchsia.googlesource.com/third_party/wuffs/+/HEAD/std/crc32/README.md
 - https://emn178.github.io/online-tools/crc/
 - https://crccalc.com/
-- Test music file provided by [Ross Bugden](https://www.youtube.com/watch?v=BnmglWHoVrk) (for test suite)

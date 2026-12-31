@@ -2,8 +2,6 @@ using CRC_32_CLI;
 
 namespace TestSuiteCRC32 {
     public class CRC32Tests {
-        private const string MusicFile = "46_Olympus.wav";
-
         // run the CLI and capture its exit code, standard output and standard error
         private static (int Code, string Output, string Error) Cli(params string[] args) {
             using StringWriter output = new StringWriter();
@@ -25,6 +23,17 @@ namespace TestSuiteCRC32 {
             Assert.Equal("", result.Output);
             Assert.StartsWith("Error: ", result.Error);
             Assert.Contains(expectedMessage, result.Error);
+        }
+
+        // create a file holding data, run the test on it, then delete it
+        private static void WithTempFile(byte[] data, Action<string> test) {
+            string path = Path.GetTempFileName();
+            try {
+                File.WriteAllBytes(path, data);
+                test(path);
+            } finally {
+                File.Delete(path);
+            }
         }
 
         [Fact]
@@ -68,22 +77,52 @@ namespace TestSuiteCRC32 {
 
         [Fact]
         public void FileChecksumsMatchForEverySwitchOrder() {
-            // check music file exists as prereq
-            Assert.True(File.Exists(MusicFile));
+            // 1 MiB: the bytes 0x00 to 0xFF, repeated
+            byte[] data = new byte[1024 * 1024];
+            for (int i = 0; i < data.Length; i++) {
+                data[i] = (byte)i;   // keeps only the low 8 bits
+            }
 
-            // reverse divisor
-            AssertChecksum("0x9BB5E842", MusicFile);
-            AssertChecksum("2612389954", MusicFile, "-d");
+            WithTempFile(data, path => {
+                // expected values were calculated independently with Python's zlib
+                // reverse divisor
+                AssertChecksum("0x04D0E435", path);
+                AssertChecksum("80798773", path, "-d");
 
-            // forward divisor
-            AssertChecksum("0x2954987B", MusicFile, "-f");
-            AssertChecksum("693409915", MusicFile, "-d", "-f");
+                // forward divisor
+                AssertChecksum("0x76F0B3EF", path, "-f");
+                AssertChecksum("1995486191", path, "-d", "-f");
 
-            // switches before or around the file name
-            AssertChecksum("0x2954987B", "-f", MusicFile);
-            AssertChecksum("2612389954", "-d", MusicFile);
-            AssertChecksum("693409915", "-d", "-f", MusicFile);
-            AssertChecksum("693409915", "--forward", MusicFile, "--decimal");
+                // switches before or around the file name
+                AssertChecksum("0x76F0B3EF", "-f", path);
+                AssertChecksum("80798773", "-d", path);
+                AssertChecksum("1995486191", "-d", "-f", path);
+                AssertChecksum("1995486191", "--forward", path, "--decimal");
+            });
+        }
+
+        // random binary files, checked against Microsoft's implementation (reverse divisor only).
+        // the sizes around 4096 cover common buffer boundaries
+        [Theory]
+        [InlineData(1)]
+        [InlineData(4095)]
+        [InlineData(4096)]
+        [InlineData(4097)]
+        [InlineData(1_000_000)]
+        public void FileMatchesReferenceImplementation(int size) {
+            byte[] data = new byte[size];
+            new Random(size).NextBytes(data);   // same seed for each size
+            uint expected = System.IO.Hashing.Crc32.HashToUInt32(data);
+
+            WithTempFile(data, path => AssertChecksum($"0x{expected:X8}", path));
+        }
+
+        [Fact]
+        public void SecondInputIsRejected() {
+            WithTempFile([1, 2, 3], path => {
+                AssertFailure("Only one input", path, path);
+                AssertFailure("Only one input", "-t", "ABC", path);
+            });
         }
 
         [Fact]
@@ -149,8 +188,6 @@ namespace TestSuiteCRC32 {
         [InlineData("given more than once", "-t", "ABC", "-d", "--decimal")]
         [InlineData("No input was given", "-f")]
         [InlineData("File 'dummy.wav' was not found", "-f", "dummy.wav")]
-        [InlineData("Only one input", MusicFile, MusicFile)]
-        [InlineData("Only one input", "-t", "ABC", MusicFile)]
         public void InvalidArgumentsReportError(string expectedMessage, params string[] args) {
             AssertFailure(expectedMessage, args);
         }
