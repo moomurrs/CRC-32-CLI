@@ -216,7 +216,7 @@ CRC-32 -t ""ABC"" -f -d
 
                 } else if (sw == "--castagnoli" || sw == "-c") {
                     // castagnoli divisor specified
-                    if (inputs.ContainsKey("view")) {
+                    if (inputs.ContainsKey("divisor")) {
                         // error: view already set
                         return $"'{args[i]}' was given more than once.";
                     }
