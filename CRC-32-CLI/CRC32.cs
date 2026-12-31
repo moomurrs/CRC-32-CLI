@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace CRC_32_CLI {
     public class CRC32 {
@@ -45,8 +46,9 @@ namespace CRC_32_CLI {
             return input;
         }
 
-        private static uint CRC32File(string fileName, uint divisor, bool isReverse) {
+        private static uint CRC32File(string fileName) {
             uint crc = 0xFFFFFFFF;
+            var (divisor, isReverse) = GetDivisor();
 
             // Use 'using' statement to ensure the FileStream is correctly disposed
             using (FileStream fileStream = new FileStream(fileName, FileMode.Open, FileAccess.Read)) {
@@ -74,9 +76,9 @@ namespace CRC_32_CLI {
             return crc;
         }
 
-        private static uint CRC32String(byte[] data, uint divisor, bool isReverse) {
+        private static uint CRC32String(byte[] data) {
             int length = data.Length;
-
+            var (divisor, isReverse) = GetDivisor();
             uint[] crcTable = new uint[256];
 
             // precompute crc table
@@ -115,6 +117,10 @@ Switches
 --forward or -f
     Compute the check using a forward divisor. 
     Default is reverse divisor if this switch is not specified.
+
+--castagnoli or -c
+    Use CRC-32C (1993) divisor.
+    Default is CRC-32/ISO-HDLC (1970s) if this switch is not specified.
 
 --decimal or -d
     Output the checksum in decimal format. 
@@ -175,6 +181,7 @@ CRC-32 -t ""ABC"" -f -d
 
             // input: text or file name
             // direction: "forward" or "reverse"
+            // divisor: "ieee" or "castagnoli"
             // view: "hex" or "dec"
 
             int i = 0;
@@ -205,6 +212,16 @@ CRC-32 -t ""ABC"" -f -d
                     }
 
                     inputs.Add("direction", "forward");
+                    i += 1;
+
+                } else if (sw == "--castagnoli" || sw == "-c") {
+                    // castagnoli divisor specified
+                    if (inputs.ContainsKey("view")) {
+                        // error: view already set
+                        return $"'{args[i]}' was given more than once.";
+                    }
+
+                    inputs.Add("divisor", "castagnoli");
                     i += 1;
 
                 } else if (sw == "--decimal" || sw == "-d") {
@@ -249,10 +266,15 @@ CRC-32 -t ""ABC"" -f -d
                 return "No input was given.";
             }
 
-
+            // set default flags
             if (!(inputs.ContainsKey("direction"))) {
                 // if direction not specified, use default "reverse"
                 inputs.Add("direction", "reverse");
+            }
+
+            if (!(inputs.ContainsKey("divisor"))) {
+                // if divisor not specified, use default "ieee"
+                inputs.Add("divisor", "ieee");
             }
 
             if (!(inputs.ContainsKey("view"))) {
@@ -264,42 +286,46 @@ CRC-32 -t ""ABC"" -f -d
             return null;
         }
 
-        // calculate and return CRC-32 based on internal dictionary
-        private static uint Calculate() {
-            uint crc;
-            if (isText) {
-                // text mode
+        // get divisor and properties
+        private static (uint Divisor, bool IsReverse) GetDivisor() {
+            if (inputs["divisor"] == "ieee") {
+                // ieee divisor
 
-                byte[] data = Encoding.UTF8.GetBytes(inputs["input"]);
-
-                // select divisor orientation
                 if (inputs["direction"] == "reverse") {
                     // reverse polynomial, LSB -> MSB
                     // (used in modern x86, serial comms, Gzip, Python, Go)
-                    crc = CRC32String(data, 0xEDB88320, true);
+                    return (0xEDB88320, true);
                 } else {
                     // forward "normal" polynomial, MSB -> LSB (used in MPEG2)
-                    crc = CRC32String(data, 0x04C11DB7, false); // BZIP2, Ethernet
+                    return (0x04C11DB7, false); // BZIP2, Ethernet
                 }
-
             } else {
-                // file mode
-
-                string data = inputs["input"];
+                // castagnoli divisor (iSCSI, ext4, Btrfs)
 
                 if (inputs["direction"] == "reverse") {
-                    // reverse polynomial (CRC-32/ISO-HDLC), LSB -> MSB
-                    // (used in modern x86, serial comms, Gzip, Python, Go)
-                    crc = CRC32File(data, 0xEDB88320, true);
+                    // reverse polynomial, LSB -> MSB
+                    return (0x82F63B78, true);
                 } else {
-                    // forward "normal" polynomial (CRC-32/BZIP2), MSB -> LSB
-                    // (used in MPEG2)
-                    crc = CRC32File(data, 0x04C11DB7, false); // BZIP2, Ethernet
+                    // forward polynomial, MSB -> LSB
+                    return (0x1EDC6F41, false);
                 }
             }
+        }
 
+        // calculate and return CRC-32 based on internal dictionary
+        private static uint Calculate() {
+            uint crc;
+
+            if (isText) {
+                // text mode
+                byte[] data = Encoding.UTF8.GetBytes(inputs["input"]);
+                crc = CRC32String(data);
+            } else {
+                // file mode
+                string data = inputs["input"];
+                crc = CRC32File(data);
+            }
             return crc;
-
         }
     }
 }
