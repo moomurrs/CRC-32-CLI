@@ -1,7 +1,14 @@
+using System.IO.Hashing;
 using CRC_32_CLI;
 
 namespace TestSuiteCRC32 {
     public class CRC32Tests {
+        // forward (MSB -> LSB) variants for the reference library
+        private static readonly Crc32ParameterSet ForwardIeee =
+            Crc32ParameterSet.Create(0x04C11DB7, 0xFFFFFFFF, 0xFFFFFFFF, false);
+        private static readonly Crc32ParameterSet ForwardCastagnoli =
+            Crc32ParameterSet.Create(0x1EDC6F41, 0xFFFFFFFF, 0xFFFFFFFF, false);
+
         // run the CLI and capture its exit code, standard output and standard error
         private static (int Code, string Output, string Error) Cli(params string[] args) {
             using StringWriter output = new StringWriter();
@@ -61,10 +68,37 @@ namespace TestSuiteCRC32 {
             AssertChecksum(expected, args);
         }
 
+        // CRC-32C (Castagnoli). 0xE3069283 is the published check value; the forward
+        // variant has none, so 0x05440F15 was confirmed with System.IO.Hashing
+        [Theory]
+        [InlineData("0xE3069283", "-t", "123456789", "-c")]
+        [InlineData("0xE3069283", "--text", "123456789", "--castagnoli")]
+        [InlineData("0xE3069283", "-C", "-T", "123456789")]
+        [InlineData("3808858755", "-t", "123456789", "-c", "-d")]
+        [InlineData("0x05440F15", "-t", "123456789", "-c", "-f")]
+        [InlineData("88346389", "--TEXT", "123456789", "--CASTAGNOLI", "--forward", "--decimal")]
+        public void CastagnoliTextMatchesCheckValues(string expected, params string[] args) {
+            AssertChecksum(expected, args);
+        }
+
+        // -c, -f and -d in every order
+        [Theory]
+        [InlineData("-c", "-f", "-d")]
+        [InlineData("-c", "-d", "-f")]
+        [InlineData("-f", "-c", "-d")]
+        [InlineData("-f", "-d", "-c")]
+        [InlineData("-d", "-c", "-f")]
+        [InlineData("-d", "-f", "-c")]
+        public void SwitchOrderDoesNotMatter(string first, string second, string third) {
+            AssertChecksum("88346389", first, second, third, "-t", "123456789");
+            AssertChecksum("88346389", "-t", "123456789", first, second, third);
+        }
+
         [Fact]
         public void EmptyTextGivesZero() {
             AssertChecksum("0x00000000", "-t", "");
             AssertChecksum("0", "-t", "", "-d");
+            AssertChecksum("0x00000000", "-t", "", "-c");
         }
 
         // hex output is always eight digits
@@ -101,7 +135,19 @@ namespace TestSuiteCRC32 {
             });
         }
 
-        // random binary files, checked against Microsoft's implementation (reverse divisor only).
+        // file mode is a separate code path from text mode, so check -c there too
+        [Fact]
+        public void CastagnoliFileChecksumsMatchForEverySwitchOrder() {
+            WithTempFile("123456789"u8.ToArray(), path => {
+                AssertChecksum("0xE3069283", path, "-c");
+                AssertChecksum("0xE3069283", "--castagnoli", path);
+                AssertChecksum("3808858755", "-d", "-c", path);
+                AssertChecksum("0x05440F15", "-c", path, "-f");
+                AssertChecksum("88346389", "--forward", path, "--castagnoli", "--decimal");
+            });
+        }
+
+        // random binary files in all four modes, checked against Microsoft's implementation.
         // the sizes around 4096 cover common buffer boundaries
         [Theory]
         [InlineData(1)]
@@ -112,9 +158,16 @@ namespace TestSuiteCRC32 {
         public void FileMatchesReferenceImplementation(int size) {
             byte[] data = new byte[size];
             new Random(size).NextBytes(data);   // same seed for each size
-            uint expected = System.IO.Hashing.Crc32.HashToUInt32(data);
 
-            WithTempFile(data, path => AssertChecksum($"0x{expected:X8}", path));
+            string Expected(Crc32ParameterSet parameters) =>
+                $"0x{Crc32.HashToUInt32(parameters, data):X8}";
+
+            WithTempFile(data, path => {
+                AssertChecksum(Expected(Crc32ParameterSet.Crc32), path);
+                AssertChecksum(Expected(ForwardIeee), path, "-f");
+                AssertChecksum(Expected(Crc32ParameterSet.Crc32C), path, "-c");
+                AssertChecksum(Expected(ForwardCastagnoli), path, "-c", "-f");
+            });
         }
 
         [Fact]
@@ -188,6 +241,12 @@ namespace TestSuiteCRC32 {
         [InlineData("given more than once", "-t", "ABC", "-d", "--decimal")]
         [InlineData("No input was given", "-f")]
         [InlineData("File 'dummy.wav' was not found", "-f", "dummy.wav")]
+        [InlineData("'-c' was given more than once", "-t", "ABC", "-c", "-c")]
+        [InlineData("'-c' was given more than once", "-t", "ABC", "--castagnoli", "-c")]
+        [InlineData("'--CASTAGNOLI' was given more than once", "-c", "-t", "ABC", "--CASTAGNOLI")]
+        [InlineData("No input was given", "-c")]
+        [InlineData("No input was given", "-c", "-f", "-d")]
+        [InlineData("File 'dummy.wav' was not found", "-c", "dummy.wav")]
         public void InvalidArgumentsReportError(string expectedMessage, params string[] args) {
             AssertFailure(expectedMessage, args);
         }
@@ -210,6 +269,7 @@ namespace TestSuiteCRC32 {
 
             Assert.Equal(0, result.Code);
             Assert.Contains("Synopsis", result.Output);
+            Assert.Contains("--castagnoli or -c", result.Output);
             Assert.Equal("", result.Error);
         }
     }
